@@ -55,7 +55,8 @@ if [[ -n "${window_id}" ]]; then
   window_id=$((10#${window_id}))
 fi
 
-if ! command -v python3 >/dev/null 2>&1; then
+python_bin=${SEER_PYTHON:-python3}
+if ! command -v "${python_bin}" >/dev/null 2>&1; then
   echo "error: required command not found: python3 (PNG validation requires Pillow)" >&2
   exit 2
 fi
@@ -116,7 +117,7 @@ prepare_output() {
 }
 
 publish_capture() {
-  if python3 - "${capture_tmp_dir}/current.png" "${out}" <<'PY'
+  if "${python_bin}" - "${capture_tmp_dir}/current.png" "${out}" <<'PY'
 import os
 import sys
 

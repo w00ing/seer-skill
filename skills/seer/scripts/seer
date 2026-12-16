@@ -148,7 +148,9 @@ class SeerArgumentParser(argparse.ArgumentParser):
 
 def run(command: list[str]) -> subprocess.CompletedProcess[str]:
     try:
-        return subprocess.run(command, capture_output=True, text=True)
+        # A venv's interpreter can be launched without activating it on PATH.
+        env = os.environ | {"SEER_PYTHON": sys.executable} if command[0] == "bash" else None
+        return subprocess.run(command, capture_output=True, text=True, env=env)
     except FileNotFoundError as exc:
         raise SeerCLIError("dependency_missing", f"required command not found: {command[0]}") from exc
     except PermissionError as exc:

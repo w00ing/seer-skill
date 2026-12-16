@@ -76,6 +76,8 @@ class SmokeTests(unittest.TestCase):
             capture_log = work / "capture.log"
             loop_dir = work / "loop"
             Image.new("RGB", (4, 4), "white").save(source)
+            # An agent may launch the venv interpreter without activating it.
+            self.write_executable(bin_dir / "python3", "#!/bin/sh\nexit 99\n")
             self.write_executable(
                 bin_dir / "osascript",
                 "#!/usr/bin/env bash\n"

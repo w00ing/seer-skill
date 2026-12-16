@@ -2,4 +2,4 @@
 set -euo pipefail
 
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-exec python3 "${script_dir}/loop_compare.py" "$@"
+exec "${SEER_PYTHON:-python3}" "${script_dir}/loop_compare.py" "$@"
