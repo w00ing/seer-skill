@@ -371,6 +371,20 @@ def _summary_markdown(result: Dict[str, Any]) -> bytes:
     if isinstance(result.get("reason"), str):
         lines.append(f"- Reason: {_markdown_text(result['reason'])}")
 
+    if operation == "live" and isinstance(result.get("coverage"), dict):
+        coverage = result["coverage"]
+        for key, label in (("frames", "Complete frames"), ("idle_signals", "Idle signals"),
+                           ("max_gap_ms", "Largest gap (ms)"), ("elapsed_ms", "Observed time (ms)")):
+            number = _number(coverage.get(key))
+            if number is not None:
+                lines.append(f"- {label}: {number}")
+        if coverage.get("complete") is False:
+            lines.append("- Observation incomplete")
+        if isinstance(result.get("first_violation"), dict):
+            at = _number(result["first_violation"].get("at_ms"))
+            if at is not None:
+                lines.append(f"- First violation: {at} ms")
+
     condition = result.get("condition")
     if isinstance(condition, dict):
         for key, label in (

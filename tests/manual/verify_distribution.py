@@ -2,7 +2,7 @@
 """Evaluate isolated local Seer installs and synthetic visual verdicts.
 
 This is a staged-copy check, not a network install or a Codex/Claude host test.
-It reads the v0.8 package from Git and the candidate package from this checkout;
+It reads the v0.9.0 package from Git and the candidate package from this checkout;
 all staged files, synthetic PNGs, and reports stay under .seer/qa/.
 """
 import argparse
@@ -28,7 +28,7 @@ except ImportError as exc:
 
 ROOT = Path(__file__).resolve().parents[2]
 QA_ROOT = ROOT / ".seer" / "qa"
-V08_REF = "097198e26a114dafd6b160a5e31b8b9fbf4eab92"
+BASE_REF = "c403d0e1e174cd05ecdc1623aa6194672e28d15b"
 REQUIRED_SKILL_FILES = (
     "SKILL.md",
     "scripts/seer",
@@ -41,6 +41,8 @@ REQUIRED_SKILL_FILES = (
 REQUIRED_CANDIDATE_FILES = (
     "scripts/evidence_tools.py",
     "scripts/seer_version.py",
+    "scripts/seer_live.swift",
+    "scripts/live_watch.py",
 )
 STATUS_EXIT = {"pass": 0, "fail": 1, "error": 2, "needs_baseline": 3}
 
@@ -104,7 +106,7 @@ def extract_git_archive(ref, destination):
     )
     if result.returncode:
         message = result.stderr.decode("utf-8", "replace").strip()
-        raise EvaluationError("could not read v0.8 Git archive: " + message)
+        raise EvaluationError("could not read v0.9.0 Git archive: " + message)
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
     allowed = ("skills/seer/", ".claude-plugin/")
@@ -197,18 +199,22 @@ def verify_installed_skill(label, skill_root, report, plugin_root=None, *, candi
         "assert callable(m.get('main')); import result_guidance; import compare_images"
     )
     if candidate:
-        probe += "; import evidence_tools, seer_version; assert seer_version.SEER_VERSION == '0.9.0'"
+        probe += "; import evidence_tools, live_watch, seer_version"
+        live_help = run([sys.executable, cli, "live", "--help"], cwd=ROOT, env=env)
+        check(live_help.returncode == 0 and "--transition" in live_help.stdout,
+              label + " Live help via Python", report)
     import_result = run([sys.executable, "-c", probe, cli], cwd=ROOT, env=env)
     check(import_result.returncode == 0, label + " CLI and comparison imports", report,
           {"exit_code": import_result.returncode, "stderr": import_result.stderr.strip()})
     if candidate:
-        diagnostic_result = run([cli, "diagnostics", "--json"], cwd=ROOT, env=env)
+        version = json.loads((ROOT / ".claude-plugin/plugin.json").read_text())["version"]
+        diagnostic_result = run([sys.executable, cli, "diagnostics", "--json"], cwd=ROOT, env=env)
         diagnostic_payload = parse_cli_result(diagnostic_result, label + " diagnostics")
         check(diagnostic_result.returncode == 0
               and diagnostic_payload.get("operation") == "diagnostics"
               and diagnostic_payload.get("status") == "pass"
-              and diagnostic_payload.get("seer_version") == "0.9.0",
-              label + " v0.9 diagnostics", report,
+              and diagnostic_payload.get("seer_version") == version,
+              label + " diagnostics match the package version", report,
               {"exit_code": diagnostic_result.returncode,
                "operation": diagnostic_payload.get("operation"),
                "status": diagnostic_payload.get("status"),
@@ -268,7 +274,7 @@ def write_markdown(report, path):
         "- Python: `{python_version}` (`{python_executable}`)".format(**report["environment"]),
         "- Pillow: `{pillow_version}`".format(**report["environment"]),
         "- OS: `{platform}`".format(**report["environment"]),
-        "- v0.8 source: `{baseline_ref}`".format(**report["source"]),
+        "- v0.9.0 source: `{baseline_ref}`".format(**report["source"]),
         "- Candidate source commit: `{candidate_commit}`".format(**report["source"]),
         "- Candidate skill tree SHA-256: `{candidate_skill_sha256}`".format(**report["source"]),
         "",
@@ -324,7 +330,7 @@ def main():
         "evidence_directory": str(run_dir),
         "started_at_utc": datetime.now(timezone.utc).isoformat(),
         "source": {
-            "baseline_ref": V08_REF,
+            "baseline_ref": BASE_REF,
             "candidate_commit": "unavailable",
             "candidate_source": str(ROOT / "skills" / "seer"),
             "candidate_skill_sha256": "unavailable",
@@ -354,7 +360,7 @@ def main():
         check(snapshot_digest == candidate_digest, "candidate source snapshot matches the checkout", report,
               {"checkout_sha256": candidate_digest, "snapshot_sha256": snapshot_digest})
         report["source"] = {
-            "baseline_ref": V08_REF,
+            "baseline_ref": BASE_REF,
             "candidate_commit": source_commit,
             "candidate_source": str(checkout_skill),
             "candidate_snapshot": str(candidate_source),
@@ -366,38 +372,38 @@ def main():
         install_root = run_dir / "install"
         claude_root = install_root / "claude-plugin"
         codex_root = install_root / "codex"
-        extract_git_archive(V08_REF, claude_root)
+        extract_git_archive(BASE_REF, claude_root)
         old_claude_skill = claude_root / "skills" / "seer"
         old_codex_skill = codex_root / "skills" / "seer"
         old_codex_skill.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(old_claude_skill, old_codex_skill, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         old_digest_claude = verify_installed_skill(
-            "v0.8 Claude staged install", old_claude_skill, report, claude_root)
+            "v0.9.0 Claude staged install", old_claude_skill, report, claude_root)
         old_digest_codex = verify_installed_skill(
-            "v0.8 Codex staged install", old_codex_skill, report)
-        check(old_digest_claude == old_digest_codex, "v0.8 Codex and Claude package contents match", report)
+            "v0.9.0 Codex staged install", old_codex_skill, report)
+        check(old_digest_claude == old_digest_codex, "v0.9.0 Codex and Claude package contents match", report)
 
         project = run_dir / "synthetic-project"
         project.mkdir()
         baseline_image = make_image(project / "base.png")
         loop_dir = project / ".seer" / "loop"
         missing = invoke_cli(old_codex_skill, project, ["verify", str(baseline_image), "not-approved", "--json"])
-        missing_payload = parse_cli_result(missing, "v0.8 missing-baseline check")
+        missing_payload = parse_cli_result(missing, "v0.9.0 missing-baseline check")
         check(missing.returncode == 3 and missing_payload.get("status") == "needs_baseline",
-              "v0.8 first verification requests a baseline", report,
+              "v0.9.0 first verification requests a baseline", report,
               {"exit_code": missing.returncode, "status": missing_payload.get("status")})
         check(not loop_dir.exists(), "missing baseline leaves verification storage untouched", report)
 
         create = invoke_cli(old_codex_skill, project, [
             "verify", str(baseline_image), "approved", "--create-baseline", "--json"])
-        create_payload = parse_cli_result(create, "v0.8 synthetic baseline creation")
+        create_payload = parse_cli_result(create, "v0.9.0 synthetic baseline creation")
         baseline_path = loop_dir / "baselines" / "approved.png"
         check(create.returncode == 0 and create_payload.get("status") == "pass" and baseline_path.is_file(),
-              "v0.8 explicitly approved synthetic baseline creation", report,
+              "v0.9.0 explicitly approved synthetic baseline creation", report,
               {"exit_code": create.returncode, "status": create_payload.get("status")})
         baseline_sha = hashlib.sha256(baseline_path.read_bytes()).hexdigest()
 
-        # Preserve the staged v0.8 package, then replace the same install paths
+        # Preserve the staged v0.9.0 package, then replace the same install paths
         # with the current checkout to model a local update without host writes.
         shutil.copytree(claude_root, install_root / "claude-plugin-before-update")
         shutil.copytree(codex_root, install_root / "codex-before-update")
@@ -419,7 +425,7 @@ def main():
         check(updated_digest_codex == candidate_digest == updated_digest_claude,
               "updated staged packages match the current skill tree", report)
         check(hashlib.sha256(baseline_path.read_bytes()).hexdigest() == baseline_sha,
-              "update preserves the v0.8 approved baseline byte-for-byte", report)
+              "update preserves the v0.9.0 approved baseline byte-for-byte", report)
 
         outside = make_image(project / "outside-mask.png", changed_pixel=(7, 7))
         ignored = make_image(project / "ignored-change.png", changed_pixel=(1, 1))

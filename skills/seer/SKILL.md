@@ -23,6 +23,14 @@ Never create or replace a baseline without explicit user approval. A missing bas
 
 Baseline names accept letters, numbers, spaces, dots, underscores and hyphens. Keep Unicode names and spaces intact. Older versions could map several names to the same file. Inspect any legacy baseline before using its actual filename stem, and never assume a fallback like `baseline.png` was approved for the requested UI.
 
+## Live observation
+
+Use `python3 scripts/seer live --window-id 12345 --duration 5 --events --json` for transient changes in one exact visible test window. It requires macOS 14+, Screen Recording access and the Swift toolchain. Start before the action. Wait for the CLI's observing message on stderr, then let the user or a test driver act. The MCP call returns only the final result.
+
+A plain observation reports coverage only. For an invariant, add `--fail-on-change --region 20,90,200,50`. For a workspace switch, use `--transition 16,40,180,36 16,100,360,180 --max-diff-percent 2` with two disjoint top-left window rectangles in points. Choose actual target regions, not the example values. The trigger must never change while the content remains at the initial state. Both regions must end changed. Pixel changes alone cannot identify the correct content.
+
+Read `first_violation` and `coverage`. A later recovery does not erase a witnessed violation. Incomplete coverage cannot pass. Use `--save-frames` only when the selected images are wanted. Optional `--ocr` reads those saved images and returns their text. `--ax-events` adds advisory notifications only. Review the [Live guide](https://github.com/w00ing/seer-skill/blob/main/docs/live.md) before sharing traces.
+
 ## Optional MCP interface
 
 When Seer's local MCP server is configured, use `seer_run` with `{"arguments":["capture","--window-id","12345","--json"]}` or another core CLI operation. Use `seer_help` with `{"command":"verify"}` for exact option spelling. Pass each argument as a separate string; shell quoting, expansion, pipes, and abbreviated flags are not supported. The server runs from its configured project root, so relative output paths belong to that project.
@@ -61,6 +69,10 @@ Treat missing evidence as error, never as proof of absence. Empty or incomplete 
 python3 scripts/seer doctor --json
 python3 scripts/seer windows --json
 python3 scripts/seer capture [--window-id ID|--process NAME] [--out PATH] --json
+python3 scripts/seer live --window-id ID [--duration SEC] [--max-gap-ms MS]
+                          [--region X,Y,W,H] [--fail-on-change|--transition TRIGGER CONTENT]
+                          [--max-diff-percent N] [--events] [--ax-events]
+                          [--save-frames [--ocr]] [--timeout SEC] --json
 python3 scripts/seer inspect --window-id ID [--source ax|ocr]
                            [--region X,Y,WIDTH,HEIGHT] [--timeout SEC] --json
 python3 scripts/seer assert --window-id ID [--source ax|ocr]

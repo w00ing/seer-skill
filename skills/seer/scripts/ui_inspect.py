@@ -73,6 +73,7 @@ def _run_process(
     *,
     cwd: str | Path | None = None,
     env: dict[str, str] | None = None,
+    forward_stderr: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     """Run a command inside the overall inspection deadline and process group."""
     _remaining(deadline)
@@ -82,7 +83,7 @@ def _run_process(
             cwd=cwd,
             env=env,
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stderr=None if forward_stderr else subprocess.PIPE,
             text=True,
             encoding="utf-8",
             errors="replace",
@@ -109,7 +110,7 @@ def _run_process(
         # Cancellation must also reap workers that own a separate session.
         _kill_process_group(process)
         raise
-    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr or "")
 
 
 def _output_root() -> Path:
@@ -152,11 +153,12 @@ def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
 
 def _get_native_binary(deadline: float, output_root: Path) -> Path:
     """Build the Swift worker once per source, host, OS, and Swift toolchain."""
-    source = Path(NATIVE_SOURCE)
+    sources = [Path(NATIVE_SOURCE), SCRIPTS / "seer_live.swift"]
+    flags = ["-parse-as-library", "-O"]
     try:
-        source_bytes = source.read_bytes()
+        source_bytes = b"\0".join(source.read_bytes() for source in sources)
     except OSError as exc:
-        raise InspectionError("dependency_missing", f"native UI worker source is unavailable: {source}") from exc
+        raise InspectionError("dependency_missing", "native UI worker source is unavailable") from exc
 
     xcrun = shutil.which("xcrun")
     if not xcrun:
@@ -173,7 +175,7 @@ def _get_native_binary(deadline: float, output_root: Path) -> Path:
     toolchain = (version_result.stdout or version_result.stderr).strip()
     os_version = platform.mac_ver()[0] or platform.release()
     architecture = platform.machine() or "unknown"
-    fingerprint_data = "\n".join((source_hash, sys.platform, os_version, architecture, toolchain))
+    fingerprint_data = "\n".join((source_hash, sys.platform, os_version, architecture, toolchain, *flags))
     fingerprint = hashlib.sha256(fingerprint_data.encode("utf-8")).hexdigest()
     safe_arch = "".join(character if character.isalnum() or character in "-_" else "_" for character in architecture)
     cache_dir = output_root / "cache"
@@ -188,7 +190,7 @@ def _get_native_binary(deadline: float, output_root: Path) -> Path:
     try:
         with tempfile.TemporaryDirectory(prefix=".native-build-", dir=cache_dir) as temporary_dir:
             staged_binary = Path(temporary_dir) / "seer_native"
-            compiled = _run_process([xcrun, "swiftc", str(source), "-o", str(staged_binary)], deadline)
+            compiled = _run_process([xcrun, "swiftc", *flags, *map(str, sources), "-o", str(staged_binary)], deadline)
             if compiled.returncode != 0 or not staged_binary.is_file():
                 raise InspectionError(
                     "native_build_failed",

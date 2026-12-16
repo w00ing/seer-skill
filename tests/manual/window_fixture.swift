@@ -6,7 +6,8 @@
 import AppKit
 
 let app = NSApplication.shared
-app.setActivationPolicy(.regular)
+let liveMode = CommandLine.arguments.contains("--live")
+app.setActivationPolicy(liveMode ? .accessory : .regular)
 var windows: [String: NSWindow] = [:]
 var v06Window: NSWindow?
 var v06InsidePatch: ColorPatchView?
@@ -199,14 +200,82 @@ func acknowledge(_ command: String) {
     fflush(stdout)
 }
 
-makeWindow("A", color: NSColor(srgbRed: 0.8, green: 0.1, blue: 0.1, alpha: 1), x: 100)
-makeWindow("B", color: NSColor(srgbRed: 0.1, green: 0.2, blue: 0.8, alpha: 1), x: 500)
-app.activate(ignoringOtherApps: true)
-acknowledge("ready")
+// The Live harness drives this window by ID. The observer never receives the
+// fixture's command, timing schedule or expected result.
+final class WorkspaceView: NSView {
+    override var isFlipped: Bool { true }
+    override var isOpaque: Bool { true }
+    var header = "A"
+    var list = "A"
+
+    override func draw(_ dirtyRect: NSRect) {
+        for (i, value) in [header, list].enumerated() {
+            let y = CGFloat(i * 70)
+            let color: NSColor = value == "A" ? .systemIndigo : value == "B" ? .systemTeal : .darkGray
+            color.setFill()
+            NSRect(x: 0, y: y, width: 320, height: 70).fill()
+            let text = i == 0 ? "Workspace \(value)" : value == "Loading" ? value : "List \(value)"
+            (text as NSString).draw(at: NSPoint(x: 20, y: y + 15), withAttributes: [
+                .font: NSFont.systemFont(ofSize: 28, weight: .bold), .foregroundColor: NSColor.white,
+            ])
+        }
+    }
+
+    func show(_ header: String, _ list: String) {
+        self.header = header
+        self.list = list
+        needsDisplay = true
+        displayIfNeeded()
+        window?.displayIfNeeded()
+        if let window {
+            window.title = "Seer Live Fixture \(header)"
+            NSAccessibility.post(element: window, notification: .layoutChanged)
+        }
+    }
+}
+
+func liveCommand(_ command: String) {
+    if command == "quit" { app.terminate(nil); return }
+    guard let window = windows["live"], let view = window.contentView as? WorkspaceView else { return }
+    let parts = command.split(separator: " ")
+    if command == "reset" {
+        view.show("A", "A")
+        window.orderFrontRegardless()
+        acknowledge("ready \(window.windowNumber)")
+    } else if command == "hide" {
+        window.orderOut(nil)
+        acknowledge("hidden")
+    } else if parts.count == 2, let ms = Int(parts[1]), (1...2000).contains(ms) {
+        view.show("B", parts[0] == "stale" ? "A" : "Loading")
+        let start = DispatchTime.now()
+        DispatchQueue.main.asyncAfter(deadline: start + .milliseconds(ms)) {
+            view.show("B", "B")
+            let elapsed = DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds
+            acknowledge("updated \(Double(elapsed) / 1_000_000)")
+        }
+    } else {
+        acknowledge("unknown")
+    }
+}
+
+if liveMode {
+    let rect = NSRect(x: 80, y: 120, width: 320, height: 140)
+    let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+    window.title = "Seer Live Fixture"
+    window.contentView = WorkspaceView(frame: NSRect(origin: .zero, size: rect.size))
+    windows["live"] = window
+    liveCommand("reset")
+} else {
+    makeWindow("A", color: NSColor(srgbRed: 0.8, green: 0.1, blue: 0.1, alpha: 1), x: 100)
+    makeWindow("B", color: NSColor(srgbRed: 0.1, green: 0.2, blue: 0.8, alpha: 1), x: 500)
+    app.activate(ignoringOtherApps: true)
+    acknowledge("ready")
+}
 
 DispatchQueue.global().async {
     while let command = readLine() {
         DispatchQueue.main.async {
+            if liveMode { liveCommand(command); return }
             switch command {
             case "move":
                 windows["A"]?.setFrameOrigin(NSPoint(x: 200, y: 300))

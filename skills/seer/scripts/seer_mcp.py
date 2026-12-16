@@ -26,7 +26,7 @@ from seer_version import SEER_VERSION
 
 SCRIPTS = Path(__file__).resolve().parent
 CLI_PATH = SCRIPTS / "seer"
-OPERATIONS = ("doctor", "windows", "capture", "verify", "inspect", "assert", "wait", "report", "diagnostics")
+OPERATIONS = ("doctor", "windows", "capture", "verify", "inspect", "assert", "wait", "live", "report", "diagnostics")
 OUTPUT_LIMIT = 8 * 1024 * 1024
 STDERR_LIMIT = 64 * 1024
 TERMINATE_GRACE_SECONDS = 1.0

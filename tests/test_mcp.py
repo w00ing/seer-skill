@@ -200,9 +200,16 @@ class MCPStdioTests(unittest.TestCase):
                 expected = json.loads(self._cli_result("diagnostics").stdout)
                 self.assertEqual(diagnostics.structured_content, expected)
                 self.assertFalse(diagnostics.is_error)
-                for command in ("report", "diagnostics"):
+                for command in ("report", "diagnostics", "live"):
                     help_result = await client.call_tool("seer_help", {"command": command})
                     self.assertIn(command, help_result.structured_content["help"])
+                # Invalid options must stop before opening a stream, even on a real Mac.
+                args = ["live", "--window-id", "123", "--duration", "0"]
+                rejected = await client.call_tool("seer_run", {"arguments": args})
+                self.assertTrue(rejected.is_error)
+                self.assertEqual(rejected.structured_content, json.loads(self._cli_result(*args).stdout))
+                self.assertEqual(rejected.structured_content["error"]["code"], "invalid_arguments")
+                self.assertFalse((self.project / ".seer").exists())
                 result = await client.call_tool("seer_run", {"arguments": [
                     "report", str(source), "--out", str(self.project / "summary.md"),
                 ]})

@@ -109,6 +109,7 @@ private func usage() {
       seer_native window --window-id ID
       seer_native ax --window-id ID
       seer_native ocr --image FILE
+      seer_native live <JSON options>
     """
     fputs(text + "\n", stderr)
 }
@@ -494,8 +495,7 @@ private func windowResult(_ window: WindowSnapshot) -> [String: Any] {
     ]
 }
 
-private func axResult(windowID: UInt32) throws -> [String: Any] {
-    let cgWindow = try cgWindowSnapshot(windowID: windowID, source: .accessibility)
+private func axTarget(_ cgWindow: WindowSnapshot) throws -> AXWindowCandidate {
     guard AXIsProcessTrusted() else {
         throw makeError(.accessibility, "accessibility_required", "Accessibility permission is required to inspect this window")
     }
@@ -507,7 +507,18 @@ private func axResult(windowID: UInt32) throws -> [String: Any] {
         throw makeError(.accessibility, "accessibility_failed", "could not set the accessibility messaging timeout")
     }
 
-    let matched = try matchAXWindow(application, to: cgWindow)
+    return try matchAXWindow(application, to: cgWindow)
+}
+
+func liveAXTarget(windowID: UInt32, pid: pid_t) -> AXUIElement? {
+    guard let window = try? cgWindowSnapshot(windowID: windowID, source: .accessibility),
+          window.pid == pid else { return nil }
+    return try? axTarget(window).element
+}
+
+private func axResult(windowID: UInt32) throws -> [String: Any] {
+    let cgWindow = try cgWindowSnapshot(windowID: windowID, source: .accessibility)
+    let matched = try axTarget(cgWindow)
     guard let origin = matched.position else {
         throw makeError(.accessibility, "window_unavailable", "matching accessibility window has no position")
     }
@@ -614,11 +625,16 @@ private func execute(_ arguments: [String]) throws -> [String: Any] {
     }
 }
 
+@main
 private enum SeerNative {
     static func main() {
         let arguments = Array(CommandLine.arguments.dropFirst())
         if arguments.contains("--help") || arguments.contains("-h") {
             usage()
+            return
+        }
+        if arguments.first == "live" {
+            runLive(Array(arguments.dropFirst()))
             return
         }
 
@@ -631,5 +647,3 @@ private enum SeerNative {
         }
     }
 }
-
-SeerNative.main()

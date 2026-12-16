@@ -32,7 +32,7 @@ jobs:
       - run: for script in skills/seer/scripts/*.sh; do bash -n "$script"; done
       - run: |
           mkdir -p .local
-          xcrun swiftc skills/seer/scripts/seer_native.swift -o .local/seer-native
+          xcrun swiftc -parse-as-library -O skills/seer/scripts/seer_native.swift skills/seer/scripts/seer_live.swift -o .local/seer-native
           .local/seer-native --help
       - run: python -m unittest discover -s tests -v
       - run: python skills/seer/scripts/test_excalidraw.py

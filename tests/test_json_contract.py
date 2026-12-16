@@ -66,6 +66,26 @@ class JsonContractTests(unittest.TestCase):
             check=False,
         )
 
+    def test_live_error_and_summary_envelopes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            error = self._run_command(work, "live", "--window-id", "12", "--duration", "0")
+            self.assertEqual(error.returncode, 2)
+            payload = json.loads(error.stdout)
+            self.assertEqual(payload["operation"], "live")
+            self.assert_valid_envelope(payload)
+            bad = {"schema_version": 1, "operation": "live", "status": "needs_baseline"}
+            self.assertFalse(self.envelope_validator.is_valid(bad))
+            for status in ("pass", "fail"):
+                source = {**bad, "status": status}
+                self.assert_valid_envelope(source)
+                (work / "live.json").write_text(json.dumps(source))
+                result = self._run_command(work, "report", "live.json", "--out", status + ".md")
+                self.assertEqual(result.returncode, 0)
+                summary = json.loads(result.stdout)
+                self.assert_valid_envelope(summary)
+                self.assertEqual((summary["source_operation"], summary["source_status"]), ("live", status))
+
     def test_real_cli_results_and_bundle_manifest_validate(self):
         from PIL import Image
 

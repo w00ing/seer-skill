@@ -7,12 +7,12 @@
     "schema_version": { "const": 1 },
     "operation": {
       "type": ["string", "null"],
-      "enum": ["doctor", "windows", "capture", "verify", "baseline_create", "inspect", "assert", "wait", "report", "diagnostics", "seer_run", "seer_help", "mcp", null]
+      "enum": ["doctor", "windows", "capture", "verify", "baseline_create", "inspect", "assert", "wait", "live", "report", "diagnostics", "seer_run", "seer_help", "mcp", null]
     },
     "status": { "enum": ["pass", "fail", "error", "needs_baseline"] },
     "error": { "$ref": "#/$defs/error" },
     "source_status": { "enum": ["pass", "fail", "error", "needs_baseline"] },
-    "source_operation": { "enum": ["doctor", "windows", "capture", "verify", "baseline_create", "inspect", "assert", "wait", "report", "diagnostics", null] },
+    "source_operation": { "enum": ["doctor", "windows", "capture", "verify", "baseline_create", "inspect", "assert", "wait", "live", "report", "diagnostics", null] },
     "artifacts": { "type": "object" },
     "diagnostics": { "$ref": "#/$defs/diagnostics" },
     "seer_version": { "type": "string", "minLength": 1 }
@@ -30,7 +30,7 @@
         "required": ["source_status", "source_operation", "artifacts"],
         "properties": {
           "source_status": { "enum": ["pass", "fail", "error", "needs_baseline"] },
-          "source_operation": { "enum": ["doctor", "windows", "capture", "verify", "baseline_create", "inspect", "assert", "wait", "report", "diagnostics", null] },
+          "source_operation": { "enum": ["doctor", "windows", "capture", "verify", "baseline_create", "inspect", "assert", "wait", "live", "report", "diagnostics", null] },
           "artifacts": {
             "type": "object",
             "required": ["report"],
@@ -55,7 +55,7 @@
       "then": { "properties": { "status": { "enum": ["pass", "fail", "error", "needs_baseline"] } } }
     },
     {
-      "if": { "properties": { "operation": { "enum": ["assert", "wait"] } }, "required": ["operation"] },
+      "if": { "properties": { "operation": { "enum": ["assert", "wait", "live"] } }, "required": ["operation"] },
       "then": { "properties": { "status": { "enum": ["pass", "fail", "error"] } } }
     },
     {
@@ -79,7 +79,7 @@
       "then": { "properties": { "source_status": { "enum": ["pass", "error"] } } }
     },
     {
-      "if": { "properties": { "source_operation": { "enum": ["assert", "wait"] } }, "required": ["source_operation"] },
+      "if": { "properties": { "source_operation": { "enum": ["assert", "wait", "live"] } }, "required": ["source_operation"] },
       "then": { "properties": { "source_status": { "enum": ["pass", "fail", "error"] } } }
     },
     {

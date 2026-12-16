@@ -605,6 +605,22 @@ def wait(args):
     return code
 
 
+def live(args):
+    from ui_inspect import InspectionError
+    from live_watch import observe
+
+    try:
+        payload = observe(args)
+    except InspectionError as exc:
+        return emit_error("live", exc.code, exc.message)
+    except (OSError, RuntimeError, UnicodeError):
+        return emit_error("live", "filesystem_error", "could not prepare or publish live evidence")
+    if payload["status"] == "error":
+        print(f"error: {payload['error']['message']}", file=sys.stderr)
+    emit(payload)
+    return {"pass": 0, "fail": 1, "error": 2}[payload["status"]]
+
+
 def report(args):
     try:
         details = create_evidence_report(args.input, args.out, args.export)
@@ -642,6 +658,29 @@ def parser() -> argparse.ArgumentParser:
     capture_parser.add_argument("--out", help="Output PNG path")
     capture_parser.add_argument("--json", action="store_true", help="Emit JSON (default)")
     capture_parser.set_defaults(handler=capture)
+
+    live_parser = commands.add_parser("live", help="Watch one exact window for transient pixel changes")
+    live_parser.add_argument("--window-id", type=parse_window_id, required=True, help="Exact visible CGWindowID")
+    live_parser.add_argument("--duration", type=positive_seconds, default=5,
+                             help="Observation seconds from the first frame, 0.25–30 (default: 5)")
+    live_parser.add_argument("--region", type=parse_region, metavar="X,Y,W,H",
+                             help="Limit observation to this rectangle in top-left window points")
+    rule = live_parser.add_mutually_exclusive_group()
+    rule.add_argument("--fail-on-change", action="store_true", help="Fail if any frame differs from the first")
+    rule.add_argument("--transition", type=parse_region, nargs=2, metavar=("TRIGGER", "CONTENT"),
+                      help="Two disjoint X,Y,W,H regions in points. Fail if only the trigger changes or if both do not finish changed")
+    live_parser.add_argument("--max-diff-percent", type=float, default=0,
+                             help="Allowed changed pixels per region, 0 to under 100 percent (default: 0)")
+    live_parser.add_argument("--max-gap-ms", type=int, default=150,
+                             help="Largest accepted interval between stream signals, 20–1000 ms (default: 150)")
+    live_parser.add_argument("--events", action="store_true", help="Stream change notices to stderr")
+    live_parser.add_argument("--ax-events", action="store_true", help="Include advisory Accessibility window notifications when available")
+    live_parser.add_argument("--save-frames", action="store_true", help="Save selected first, event and last PNGs locally")
+    live_parser.add_argument("--ocr", action="store_true", help="Read saved evidence with Vision after observation (requires --save-frames)")
+    live_parser.add_argument("--timeout", type=positive_seconds, default=50,
+                             help="Overall seconds including Swift build and optional OCR (default: 50)")
+    live_parser.add_argument("--json", action="store_true", help="Emit JSON (default)")
+    live_parser.set_defaults(handler=live)
 
     def add_ui_options(command, *, window=True, timeout=True):
         if window:
@@ -718,7 +757,7 @@ def main() -> int:
     try:
         args = argument_parser.parse_args(argv)
     except CLIUsageError as exc:
-        command_names = {"doctor", "windows", "capture", "verify", "wait", "inspect", "assert", "report", "diagnostics"}
+        command_names = {"doctor", "windows", "capture", "verify", "wait", "inspect", "assert", "live", "report", "diagnostics"}
         operation = argv[0] if argv and argv[0] in command_names else None
         sys.stderr.write(exc.parser.format_usage())
         return emit_error(operation, "invalid_arguments", exc.message)
