@@ -624,7 +624,7 @@ def diagnostics(_: argparse.Namespace):
 
 
 def parser() -> argparse.ArgumentParser:
-    root = SeerArgumentParser(description="Machine-readable visual verification for macOS agents.")
+    root = SeerArgumentParser(prog="seer", description="Machine-readable visual verification for macOS agents.")
     commands = root.add_subparsers(dest="command", required=True, parser_class=SeerArgumentParser)
 
     doctor_parser = commands.add_parser("doctor", help="Check required capabilities")

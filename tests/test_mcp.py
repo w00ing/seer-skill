@@ -179,6 +179,7 @@ class MCPStdioTests(unittest.TestCase):
                 response = types.JSONRPCResponse.model_validate(response_message.message)
                 result = types.CallToolResult.model_validate(response.result)
                 self.assertEqual(result.structured_content["command"], "assert")
+                self.assertIn("usage: seer assert ", result.structured_content["help"])
                 self.assertIn("Assert text", result.structured_content["help"])
                 self.assertEqual(result.content[0].text, result.structured_content["help"])
 
