@@ -14,6 +14,7 @@ import os
 import shutil
 import sys
 import tempfile
+import unicodedata
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -54,14 +55,6 @@ Behavior:
 
 class UsageError(Exception):
     pass
-
-
-def _safe_name(name: str) -> str:
-    # Mirrors the original shell pipeline: tr ' /:' '___', then retain only
-    # ASCII letters, digits, dot, underscore, and hyphen.
-    translated = name.translate(str.maketrans({" ": "_", "/": "_", ":": "_"}))
-    safe = "".join(ch for ch in translated if ch.isascii() and (ch.isalnum() or ch in "._-"))
-    return safe or "baseline"
 
 
 def _default_loop_dir() -> Path:
@@ -126,10 +119,13 @@ def _parse_args(argv: list[str]) -> dict[str, Any]:
             break
 
     remaining = argv[index:]
-    current = remaining[0] if remaining else ""
-    baseline_name = remaining[1] if len(remaining) > 1 else ""
-    if not current or not baseline_name:
+    if len(remaining) < 2 or not remaining[0]:
         raise UsageError(USAGE)
+    # Dropping characters can select a different, already approved baseline.
+    current = remaining[0]
+    baseline_name = unicodedata.normalize("NFC", remaining[1])
+    if not baseline_name.strip() or not all(ch.isalnum() or ch in " ._-" for ch in baseline_name):
+        raise UsageError("error: invalid baseline name: use letters, numbers, spaces, dots, underscores or hyphens")
     options["current"] = current
     options["baseline_name"] = baseline_name
 
@@ -332,7 +328,7 @@ def _emit_error(message: str, *, structured: dict[str, Any] | None = None) -> in
 def run(options: dict[str, Any]) -> int:
     current_source = Path(options["current"]).resolve()
     loop_dir = Path(options["loop_dir"])
-    safe_name = _safe_name(options["baseline_name"])
+    safe_name = options["baseline_name"]
     baseline_path = loop_dir / "baselines" / f"{safe_name}.png"
     latest_path = loop_dir / "latest" / f"{safe_name}.png"
 
@@ -644,7 +640,7 @@ def main(argv: list[str] | None = None) -> int:
         options = _parse_args(sys.argv[1:] if argv is None else argv)
     except UsageError as exc:
         message = str(exc)
-        if message.startswith("error: invalid --ignore-rect:"):
+        if message.startswith(("error: invalid --ignore-rect:", "error: invalid baseline name:")):
             detail = message.removeprefix("error: ")
             return _emit_error(
                 detail,

@@ -687,7 +687,7 @@ def parser() -> argparse.ArgumentParser:
 
     verify_parser = commands.add_parser("verify", help="Compare an image with an approved baseline")
     verify_parser.add_argument("current", help="Current PNG path")
-    verify_parser.add_argument("baseline", help="Baseline name")
+    verify_parser.add_argument("baseline", help="Baseline name (letters, numbers, spaces, dots, underscores or hyphens)")
     verify_parser.add_argument("--loop-dir", help="Override visual loop storage")
     verify_parser.add_argument("--resize", action="store_true", help="Resize current to baseline size")
     verify_parser.add_argument("--max-diff-percent", help="Allowed changed pixels, 0-100 (default: 0)")

@@ -66,6 +66,38 @@ class EvidenceBundleTests(unittest.TestCase):
             text=True,
         )
 
+    def test_distinct_names_cannot_reuse_or_update_a_lossy_legacy_baseline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            loop = work / "loop"
+            current = work / "current.png"
+            Image.new("RGB", (4, 4), "white").save(current)
+            legacy = loop / "baselines" / "baseline.png"
+            legacy.parent.mkdir(parents=True)
+            legacy.write_bytes(current.read_bytes())
+            original = sha256(legacy)
+
+            missing = self.run_cli(work, loop, str(current), "설정")
+            self.assertEqual(missing.returncode, 3, missing.stdout)
+            created = self.run_cli(work, loop, str(current), "설정", "--create-baseline")
+            self.assertEqual(created.returncode, 0, created.stderr)
+            self.assertEqual(self.run_cli(work, loop, str(current), "설정").returncode, 0)
+            for name in ("결제", "설정 화면"):
+                missing = self.run_cli(work, loop, str(current), name)
+                self.assertEqual(missing.returncode, 3, missing.stdout)
+                self.assertEqual(Path(json.loads(missing.stdout)["baseline"]).name, name + ".png")
+
+            Image.new("RGB", (4, 4), "red").save(current)
+            missing = self.run_cli(work, loop, str(current), "결제", "--update-baseline")
+            self.assertEqual(json.loads(missing.stdout)["status"], "needs_baseline")
+            for name in ("설정!", "설/정", "   "):
+                with self.subTest(name=name):
+                    result = self.run_cli(work, loop, str(current), name, "--update-baseline")
+                    self.assertEqual(result.returncode, 2, result.stdout)
+                    self.assertEqual(json.loads(result.stdout)["error"]["code"], "invalid_arguments")
+            self.assertEqual(sha256(legacy), original)
+            self.assertEqual(sha256(legacy.parent / "설정.png"), original)
+
     def test_update_bundle_keeps_old_baseline_and_replays_after_sources_change(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
