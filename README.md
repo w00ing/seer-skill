@@ -21,6 +21,17 @@ Run `$skill-installer`, then ask:
 Install the `seer` skill from GitHub repository `w00ing/seer-skill` at path `skills/seer`.
 ```
 
+This installs `main` by default. To pin this release, ask the installer to use `--ref v0.9.0`. Run Seer from the project you want to verify so its evidence stays there. Use Python to launch the installed CLI because ZIP installs can lack execute permissions.
+
+```bash
+SEER="${CODEX_HOME:-$HOME/.codex}/skills/seer/scripts/seer"
+python3 "$SEER" diagnostics --json
+```
+
+Check `seer_version` and `diagnostics.dependencies.pillow.available`. A successful diagnostics call only means the inventory was collected. See the [verification loop](#30-second-verification-loop) for Pillow setup.
+
+**Updating an existing install.** The installer stops if the destination exists. Ask it to stage the new skill in a fresh directory with `--dest`. Check the staged CLI and any local changes, then move the old `seer` directory outside the skills directory as a backup before moving the staged `seer` into its place. Keep the project's `.seer/` and any custom baseline directory intact. Review [older baseline names](docs/releases/v0.9.0.md#upgrading) before comparing. If you use MCP, refresh its [virtual environment](docs/mcp-integration.md) and restart the server.
+
 ### Claude Code
 
 ```text
@@ -66,32 +77,32 @@ source .local/venv/bin/activate
 python -m pip install pillow
 ```
 
-Then run the shipped CLI from a clone:
+Then run the CLI from the target project. For a clone, set `SEER` to the absolute path of its `skills/seer/scripts/seer` instead.
 
 ```bash
-SEER=skills/seer/scripts/seer
+SEER="${CODEX_HOME:-$HOME/.codex}/skills/seer/scripts/seer"
 
-"$SEER" doctor --json
-"$SEER" windows --json
+python3 "$SEER" doctor --json
+python3 "$SEER" windows --json
 # Select a returned window_id; it identifies one exact window, even when the app has several.
-"$SEER" capture --window-id 12345 --out .seer/capture/current.png --json
+python3 "$SEER" capture --window-id 12345 --out .seer/capture/current.png --json
 
 # No baseline is silently approved. This returns needs_baseline (exit 3).
-"$SEER" verify .seer/capture/current.png settings --json
+python3 "$SEER" verify .seer/capture/current.png settings --json
 
-# Inspect current.png, then create a baseline only after approval.
-"$SEER" verify .seer/capture/current.png settings --create-baseline --json
+# Only after inspecting current.png and getting explicit approval, uncomment this command.
+# python3 "$SEER" verify .seer/capture/current.png settings --create-baseline --json
 
 # After a UI change, allow at most 0.5% changed pixels.
-"$SEER" capture --window-id 12345 --out .seer/capture/current.png --json
-"$SEER" verify .seer/capture/current.png settings --max-diff-percent 0.5 --json
+python3 "$SEER" capture --window-id 12345 --out .seer/capture/current.png --json
+python3 "$SEER" verify .seer/capture/current.png settings --max-diff-percent 0.5 --json
 
 # Ignore an explicitly dynamic region, measured in baseline PNG pixels.
-"$SEER" verify .seer/capture/current.png settings \
+python3 "$SEER" verify .seer/capture/current.png settings \
   --ignore-rect 0,0,240,64 --max-diff-percent 0.5 --json
 
 # Wait for the exact window to remain visually stable before publishing a capture.
-"$SEER" wait --stable --window-id 12345 --timeout 10 --interval 0.25 \
+python3 "$SEER" wait --stable --window-id 12345 --timeout 10 --interval 0.25 \
   --stable-for 1 --max-diff-percent 0 --out .seer/capture/stable.png --json
 ```
 
@@ -119,6 +130,8 @@ PNG dimensions and known DPI differences are reported. Seer does not silently re
 [View the full demo video](assets/seer-demo.mov)
 
 ## Core commands
+
+Paths below use a Git checkout. For a Codex install, replace `skills/seer/scripts/seer` with `python3 "$SEER"` as above.
 
 | Task | Command |
 |---|---|
@@ -192,7 +205,7 @@ Use `report` for a Markdown summary and add `--export <archive.zip>` to explicit
 
 ## v0.9 release and validation
 
-See the [v0.9 release notes](docs/releases/v0.9.0.md), [validation record](docs/v0.9-validation.md), and [compatibility matrix](docs/compatibility.md) for measured installation, evaluation, and maintenance coverage. No v0.9 GitHub release or tag has been published. Claude Code 2.1.283 passed the [representative MCP comparison task](docs/v0.9-validation.md#claude-code-host-follow-up), including baseline preservation. Prior [v0.8 MCP](docs/v0.8-validation.md), [v0.7 Accessibility/OCR](docs/v0.7-validation.md), [v0.6](docs/v0.6-validation.md), and [v0.5](docs/v0.5-validation.md) records retain their original scope.
+See the [v0.9.0 release notes](docs/releases/v0.9.0.md), [validation record](docs/v0.9-validation.md), and [compatibility matrix](docs/compatibility.md) for installation and test coverage. The [Codex installer and MCP checks](docs/v0.9-validation.md#codex-install-and-update-follow-up) and [Claude Code comparison task](docs/v0.9-validation.md#claude-code-host-follow-up) both verified baseline preservation. Prior [v0.8 MCP](docs/v0.8-validation.md), [v0.7 Accessibility/OCR](docs/v0.7-validation.md), [v0.6](docs/v0.6-validation.md), and [v0.5](docs/v0.5-validation.md) records retain their original scope.
 
 ## Roadmap
 
@@ -203,12 +216,13 @@ See the [v0.9 release notes](docs/releases/v0.9.0.md), [validation record](docs/
 
 ```bash
 python3 -m venv .local/venv
-.local/venv/bin/python -m pip install pillow
-.local/venv/bin/python -m unittest discover -s tests -v
+source .local/venv/bin/activate
+python3 -m pip install pillow
+python3 -m unittest discover -s tests -v
 python3 skills/seer/scripts/test_excalidraw.py
 ```
 
-MCP protocol tests additionally require a Python 3.10+ environment with `skills/seer/scripts/requirements-mcp.txt` installed. Run the same unittest command in that environment; CI includes these dependencies. The base Python 3.9 suite skips optional MCP tests.
+Keep the virtual environment active because tests also run standalone shell scripts that look up `python3` on `PATH`. A Pillow-only install skips JSON Schema and MCP tests. Add `jsonschema>=4,<5` for schema checks, or install `skills/seer/scripts/requirements-mcp.txt` in a Python 3.10+ environment for both suites. CI runs the base suite with schema checks on Python 3.9 and the full suite on Python 3.13.
 
 Shell scripts are checked on macOS CI. Claude packaging can be validated locally with:
 

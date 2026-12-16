@@ -10,6 +10,8 @@ Use the unified CLI for visual evidence. Keep specialist scripts for recording, 
 
 ## Core workflow
 
+Run commands from the target project. Resolve every `scripts/...` path below relative to this SKILL.md. For a default Codex install, use `python3 "${CODEX_HOME:-$HOME/.codex}/skills/seer/scripts/seer" diagnostics --json`. Check Pillow availability before capture or comparison. ZIP installs may lack execute bits, so use Python or Bash explicitly.
+
 1. Run `python3 scripts/seer doctor --json` to inspect platform, visible-window Accessibility readiness, and dependencies. Read `frontmost_process` separately from `capabilities.window_query.authorized`; a frontmost app does not prove accessible window enumeration. Screen Recording permission is checked during capture.
 2. Run `python3 scripts/seer windows --json` and select the exact window's `window_id`.
 3. When the UI is still animating or settling, run `python3 scripts/seer wait --stable --window-id 12345 --timeout 10 --interval 0.25 --stable-for 1 --max-diff-percent 0 --out .seer/capture/current.png --json`. This samples the same exact window and publishes the output only after at least two frames meet the pixel threshold for the stable interval. Timeout returns `fail` (exit 1) with reason `timeout`; capture or input errors return `error` (exit 2). A stable result establishes a pixel condition, not semantic UI correctness. For an immediate capture, use `capture --window-id 12345 --out .seer/capture/current.png --json`.
@@ -19,13 +21,15 @@ Use the unified CLI for visual evidence. Keep specialist scripts for recording, 
 
 Never create or replace a baseline without explicit user approval. A missing baseline returns `needs_baseline` (exit 3); after approval, rerun with `--create-baseline`. Treat `--update-baseline` as a destructive approval action.
 
+Baseline names accept letters, numbers, spaces, dots, underscores and hyphens. Keep Unicode names and spaces intact. Older versions could map several names to the same file. Inspect any legacy baseline before using its actual filename stem, and never assume a fallback like `baseline.png` was approved for the requested UI.
+
 ## Optional MCP interface
 
 When Seer's local MCP server is configured, use `seer_run` with `{"arguments":["capture","--window-id","12345","--json"]}` or another core CLI operation. Use `seer_help` with `{"command":"verify"}` for exact option spelling. Pass each argument as a separate string; shell quoting, expansion, pipes, and abbreviated flags are not supported. The server runs from its configured project root, so relative output paths belong to that project.
 
 `seer_run` returns the CLI JSON unchanged as structured content and text. Read `status` even when MCP `isError` is false: `fail` and `needs_baseline` are completed domain results. `error` sets `isError`. Follow `recovery.next_action` for errors and missing baselines; `retryable` does not authorize state changes or automatic baseline approval. Set a CLI `--timeout` below the server command timeout and the host tool timeout above both.
 
-MCP rejects both baseline-write options. After explicit user approval, perform creation or replacement through the CLI. Recording and typing remain separate scripts; they are not MCP tools. Install the optional dependencies from `scripts/requirements-mcp.txt` into a Python 3.10+ environment, then launch `scripts/seer_mcp.py --project-root /absolute/project`. See [MCP integration](https://github.com/w00ing/seer-skill/blob/main/docs/mcp-integration.md) for host examples.
+MCP rejects both baseline-write options. After explicit user approval, perform creation or replacement through the CLI. Recording and typing remain separate scripts; they are not MCP tools. Install the optional dependencies from `scripts/requirements-mcp.txt` into a Python 3.10+ environment, then use that environment's `python3 scripts/seer_mcp.py --project-root /absolute/project`. See [MCP integration](https://github.com/w00ing/seer-skill/blob/main/docs/mcp-integration.md) for host examples.
 
 ## Semantic inspection
 
