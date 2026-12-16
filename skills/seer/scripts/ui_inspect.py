@@ -622,11 +622,18 @@ def _normalize_ocr_elements(
         name = raw.get("name")
         if name is not None and not isinstance(name, str):
             raise InspectionError("invalid_subprocess_output", f"native OCR element {index} has invalid name")
-        pixel_bounds = _rect(raw.get("bounds"), f"OCR element {index}")
+        pixel_bounds = _rect(raw.get("bounds"), f"OCR element {index}", allow_negative_coordinates=True)
         if pixel_bounds is None:
             raise InspectionError("invalid_subprocess_output", f"native OCR element {index} omitted bounds")
-        if pixel_bounds["x"] + pixel_bounds["width"] > image_width or pixel_bounds["y"] + pixel_bounds["height"] > image_height:
-            raise InspectionError("invalid_subprocess_output", f"native OCR element {index} extends beyond its image")
+        # Vision can report an edge at -1.5e-8 pixels after coordinate conversion.
+        for axis, extent, limit in (("x", "width", image_width), ("y", "height", image_height)):
+            start = pixel_bounds[axis]
+            end = start + pixel_bounds[extent]
+            if start < -1e-5 or end > limit + 1e-5 or end <= 0 or start >= limit:
+                raise InspectionError("invalid_subprocess_output", f"native OCR element {index} extends beyond its image")
+            if start < 0 or end > limit:
+                pixel_bounds[axis] = max(0, start)
+                pixel_bounds[extent] = min(limit, end) - pixel_bounds[axis]
         confidence = raw.get("confidence")
         if isinstance(confidence, bool) or not isinstance(confidence, (int, float)):
             raise InspectionError("invalid_subprocess_output", f"native OCR element {index} has invalid confidence")

@@ -227,6 +227,19 @@ class UIInspectTests(unittest.TestCase):
         self.assertTrue(Path(artifacts["metadata"]).is_file())
         self.assertEqual(json.loads(Path(artifacts["report"]).read_text())["status"], "error")
 
+    def test_vision_edge_roundoff_is_clipped_but_real_overflow_is_rejected(self):
+        bounds = {"x": -1.54e-8, "y": 0, "width": 20.0000001, "height": 10}
+        doc = {"image_size": {"width": 20, "height": 10}, "elements": [
+            {"id": 1, "role": "text", "value": "Ready", "bounds": bounds, "confidence": 1.0}]}
+        mapping = {"ocr_image_size": doc["image_size"], "scale_x": 2, "scale_y": 2,
+                   "crop_origin": {"x": 0, "y": 0}}
+        self.assertEqual(ui_inspect._normalize_ocr_elements(doc, mapping)[0]["bounds"],
+                         {"x": 0, "y": 0, "width": 10, "height": 5})
+        for x in (-0.01, 0.01):
+            bounds["x"] = x
+            with self.assertRaises(ui_inspect.InspectionError):
+                ui_inspect._normalize_ocr_elements(doc, mapping)
+
     def test_ocr_missing_bounds_is_a_structured_error(self):
         document = {"image_size": {"width": 20, "height": 20}, "elements": [
             {"id": 1, "role": "text", "value": "Ready", "bounds": None, "confidence": 1.0}]}
