@@ -9,14 +9,14 @@ The CLI emits one JSON object on stdout for commands with a result. Human-readab
 
 ## Envelope version 1
 
-Every CLI result has `schema_version: 1`, `operation`, and `status`. `operation` names the result operation; a successful `verify --create-baseline` result uses `baseline_create`. It is `null` for a usage error that occurred before a command could be identified. The common envelope schema permits the CLI operations `doctor`, `windows`, `capture`, `verify`, `baseline_create`, `inspect`, `assert`, `wait`, `report`, and `diagnostics`, plus the MCP adapter operation names used for adapter errors. Unknown properties are permitted so additions do not invalidate existing consumers.
+Every CLI result has `schema_version: 1`, `operation`, and `status`. `operation` names the result operation; a successful `verify --create-baseline` result uses `baseline_create`. It is `null` for a usage error that occurred before a command could be identified. The common envelope schema permits the CLI operations `doctor`, `windows`, `capture`, `verify`, `baseline_create`, `inspect`, `assert`, `wait`, `live`, `report`, and `diagnostics`, plus the MCP adapter operation names used for adapter errors. Unknown properties are permitted so additions do not invalidate existing consumers.
 
 The `status` value and process exit code have this mapping:
 
 | Status | CLI exit code | Meaning |
 | --- | ---: | --- |
 | `pass` | 0 | The operation completed successfully. For a `verify --create-baseline` run, the result operation is `baseline_create`. |
-| `fail` | 1 | A completed verification/assertion/wait found an ordinary mismatch or timed out. This is a domain result, not an operational error. |
+| `fail` | 1 | A completed check failed, a wait timed out or Live witnessed a rule violation. This is a domain result, not an operational error. |
 | `error` | 2 | The operation could not produce a trustworthy result or complete its requested work. `error` contains a machine-readable `code` and human-readable `message`. |
 | `needs_baseline` | 3 | Verification found no approved baseline. It is a domain result, not an operational error. The response includes a `next_action` and, when guidance is enabled, recovery guidance. |
 
@@ -27,6 +27,16 @@ In MCP, `seer_run` exposes the CLI result as `structuredContent` and as JSON tex
 The `report` command returns `status: pass` when it successfully produces a Markdown report, regardless of the source result. Its `source_operation` and `source_status` fields retain the source result, including errors from commands such as `capture` or `assert`; `source_operation` can be `null` when the source was a command-line usage error, and a source `needs_baseline` status is only valid with `source_operation: verify`. A report-generation problem uses the ordinary `status: error` envelope. `report --export` accepts a bundle directory as input; a report JSON file with `--export` is an `invalid_arguments` error. `artifacts.report` identifies the generated report, and `artifacts.export` is present with the archive path when export is requested.
 
 `diagnostics` success means the allowlisted diagnostics were collected; absent dependencies are reported with `available: false` and do not make the command fail. The output reports the Seer version, platform value with macOS release and architecture (null when unavailable), Python version/implementation, availability and version for Pillow, MCP, and jsonschema (version is null when unavailable), plus only the availability of `ffmpeg` and `ffprobe`. It does not report environment variables, user or host names, filesystem paths, window/capture data, authentication state, or permission state.
+
+## Live observations
+
+`operation: "live"` uses `pass`, `fail` and `error` (exit 0, 1 and 2). The [Live rules](live.md) compare selected regions to the first complete frame. The common envelope deliberately leaves operation-specific evidence open.
+
+- `condition` records mode, duration, threshold, maximum gap and regions in points. `regions_pixels` lists the actual pixel rectangles, in trigger/content order for a transition. `final_changed` is one boolean per region.
+- `coverage` records `frames`, `idle_signals`, `elapsed_ms`, `max_gap_ms`, `complete` and `issues`. No rule can pass with incomplete coverage. An already witnessed violation remains a failure. Earlier operational errors can lack evidence.
+- `events` contains changes that crossed the threshold relative to the previous frame or changed the classification relative to the initial frame. It includes the zero-based signal index `sample`, `at_ms`, `changed`, `pixels_from_first` and `pixels_from_previous`. Read `event_count` and `events_truncated` for the total and cap. `first_violation` is an independent copy of the first immediately failing event, otherwise null.
+- `artifacts.report` is the result JSON. `artifacts.trace` points to a separate version 1 measurement file. Each `samples` row starts with microseconds since the first frame. A one-item row signals idle. Each complete frame appends two integer counts per region, first versus initial and then versus previous. The trace stores the final `verdict`, not the native worker's internal success code.
+- `key_samples` identifies first, event (nullable) and last complete frame indices. Optional `images` map these indices to selected crops, paths, checksums and requested OCR. Optional `accessibility.events` contain notification receipt times. Neither source changes the pixel rule.
 
 ## Versioning and compatibility
 

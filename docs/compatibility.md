@@ -14,6 +14,8 @@ The standalone CLI's maintained minimum is Python 3.9. Python 3.9 uses Pillow 11
 
 Native window operations require a visible, unlocked macOS desktop plus the relevant Screen Recording and Accessibility permissions. Seer does not modify those permissions. Image-only synthetic tests do not establish window access, and `diagnostics` intentionally does not probe it.
 
+[Live](live.md) requires macOS 14+ and a Swift toolchain with a macOS 14+ SDK. The native helper compiles both Swift sources. Live uses ScreenCaptureKit for one exact window. Accessibility notifications are opt-in hints, and unavailable notifications do not affect pixel rules. The [v0.10 measurements](v0.10-validation.md) cover macOS 27.2.1 on Apple Silicon at 2×.
+
 Only the 2× native fixture geometry has been measured. Real 1×, mixed-scale, display-switching, and unusual DPI configurations remain untested. Image size/DPI mismatch regressions use synthetic images and do not establish those physical-display scenarios. Comparisons reject size and known-scale mismatches unless `--resize` explicitly opts into normalization; unknown scale remains unknown.
 
 Other macOS versions, Intel hardware and non-macOS native operation remain unmeasured. The [Codex 0.178.0 check](v0.9-validation.md#codex-install-and-update-follow-up) used isolated GitHub downloads, a local candidate ZIP and direct app-server MCP calls. Model-backed results remain separate. Codex passed the representative comparison task in v0.8. Claude Code 2.1.283 passed the [same task against Seer v0.9](v0.9-validation.md#claude-code-host-follow-up). These synthetic tasks do not establish host-driven native capture, OCR or marketplace installation.

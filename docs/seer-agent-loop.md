@@ -52,8 +52,7 @@ Keep captures, diffs, reports, and run bundles under `.seer/`. Seer does not int
 
 ## Roadmap
 
-- v0.8: a thin local MCP adapter and evaluated agent workflows.
-- v0.9: isolated installation/update evaluation, measured compatibility, JSON contracts, report summaries, explicit evidence export, and minimal diagnostics.
+See the [roadmap](roadmap.md) for Live, reusable checks and exploration. Use [Live](live.md) when a temporary visual state matters. Start it before the action, wait for the first frame, and have a separate driver or a person perform the action. Review `coverage` and `first_violation`. A final stable frame cannot rule out earlier violations.
 
 ## Local MCP entry point
 

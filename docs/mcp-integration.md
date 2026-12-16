@@ -78,7 +78,9 @@ Keep another option after `--mcp-config "$MCP_CONFIG"`: that option accepts mult
 
 ## Tool use and baseline approval
 
-The server exposes `seer_help({"command":"verify"})` and `seer_run({"arguments":[...]})`. `seer_run` accepts argv for `doctor`, `windows`, `capture`, `verify`, `inspect`, `assert`, `wait`, `report`, and `diagnostics`, and returns the Seer CLI JSON in `structuredContent` and text. Check the returned `status`: `fail` and `needs_baseline` are valid Seer outcomes, not MCP transport errors. An MCP `isError` result means the command itself had an operational error.
+The server exposes `seer_help({"command":"verify"})` and `seer_run({"arguments":[...]})`. `seer_run` accepts argv for `doctor`, `windows`, `capture`, `verify`, `inspect`, `assert`, `wait`, `live`, `report`, and `diagnostics`, and returns the Seer CLI JSON in `structuredContent` and text. Check the returned `status`. A `fail` or `needs_baseline` is a completed verification. An MCP `isError` result means the command itself had an operational error.
+
+For [Live](live.md), use `seer_run({"arguments":["live","--window-id","12345","--duration","5","--fail-on-change"]})` with the intended ID. The MCP call returns one final result. Live's stderr readiness and change notices are only visible directly on the CLI. Use the CLI for exact action synchronization. An observation without a rule reports stream coverage only. Optional `--ocr` sends recognized text to the calling host as part of the result.
 
 If `verify` returns `needs_baseline`, inspect the current image and ask the user before creating or replacing a baseline. The MCP server rejects `--create-baseline` and `--update-baseline`; after explicit approval, perform that action with the Seer CLI, then use `seer_run` to verify it. Seer does not infer approval from a missing baseline or a passing tool call.
 

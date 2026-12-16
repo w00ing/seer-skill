@@ -4,7 +4,7 @@
 
 Seer gives Codex and Claude Code one machine-readable CLI for a repeatable native-UI feedback loop: check capabilities, find a window, capture it, inspect the visible result, wait for a stable frame when needed, and compare it with an explicitly approved baseline. Screenshots, diffs, recordings, and reports stay local under `.seer/`.
 
-Seer is an evidence layer, not another desktop automation framework. Your agent changes the code; Seer verifies what actually appeared on screen.
+Your agent changes the code. Seer verifies what appeared on screen. [Seer Live](docs/live.md) can catch a temporary mismatch even when the final screenshot looks right.
 
 [![release](https://img.shields.io/github/v/release/w00ing/seer-skill)](https://github.com/w00ing/seer-skill/releases)
 [![license](https://img.shields.io/github/license/w00ing/seer-skill)](https://github.com/w00ing/seer-skill/blob/main/LICENSE)
@@ -21,11 +21,12 @@ Run `$skill-installer`, then ask:
 Install the `seer` skill from GitHub repository `w00ing/seer-skill` at path `skills/seer`.
 ```
 
-This installs `main` by default. To pin this release, ask the installer to use `--ref v0.9.0`. Run Seer from the project you want to verify so its evidence stays there. Use Python to launch the installed CLI because ZIP installs can lack execute permissions.
+This installs `main` by default. To pin this release, ask the installer to use `--ref v0.10.0`. Run Seer from the project you want to verify so its evidence stays there. Use Python to launch the installed CLI because ZIP installs can lack execute permissions.
 
 ```bash
 SEER="${CODEX_HOME:-$HOME/.codex}/skills/seer/scripts/seer"
 python3 "$SEER" diagnostics --json
+python3 "$SEER" live --help
 ```
 
 Check `seer_version` and `diagnostics.dependencies.pillow.available`. A successful diagnostics call only means the inventory was collected. See the [verification loop](#30-second-verification-loop) for Pillow setup.
@@ -110,8 +111,8 @@ Each CLI invocation emits one JSON result to stdout, including on operational er
 
 | Status | Exit | Meaning |
 |---|---:|---|
-| `pass` | 0 | Changed pixels are within the threshold; for `wait`, the sampled frames met its pixel stability condition. |
-| `fail` | 1 | The visual difference exceeds the threshold, or a `wait` timed out (`reason: "timeout"`). |
+| `pass` | 0 | The requested condition held or an observation completed. Read the operation and reason. |
+| `fail` | 1 | A check failed, Live witnessed a rule violation, or a wait timed out. |
 | `error` | 2 | A command, permission, dependency, or input failed. |
 | `needs_baseline` | 3 | No approved baseline exists; Seer did not create one. |
 
@@ -122,6 +123,19 @@ The default threshold is 0%. Every operational error emits one JSON object on st
 PNG dimensions and known DPI differences are reported. Seer does not silently resize for comparison. Use `verify --resize` to explicitly normalize to the baseline pixel grid; the current image is resized when its pixel dimensions differ, and `scale_evidence` records the opt-in. With matching dimensions, a known DPI mismatch returns `image_scale_mismatch` unless this flag is set; a pixel-dimension mismatch without the flag returns `image_size_mismatch`. When scale is unknown, Seer does not claim a verified scale match. Captures include a hash-bound `.seer.json` sidecar with available capture time, window ID, image dimensions, and DPI metadata; its path is returned as `artifacts.metadata`. For files without valid matching metadata, unavailable values remain null.
 
 `wait --stable` samples the same exact `window_id` until frames meet the configured pixel-difference threshold for the stable interval. It compares each frame with the interval anchor and resets that interval after a change, so gradual pixel drift does not accumulate into a false stable result. At least two frames are compared. A successful result has `reason: "stable"`, a `condition` object (`stable_for`, `interval`, `timeout`, `max_diff_percent`, `ignore_rects`, and `reference: "interval_anchor"`), capture metadata under `capture` (`source: "seer.capture"`), and `artifacts.current` plus `artifacts.metadata`. Timeout returns `fail` with reason `timeout` (exit 1); capture or input errors return `error` (exit 2). The output is published only on success, so timeout preserves any existing `--out` file. A stable result establishes only the measured pixel condition, not semantic correctness of the UI.
+
+## Seer Live
+
+A workspace switch can briefly show the previous list under the new heading and still finish on the correct screen. Start Live before switching, and wait for the `observing window` message on stderr. Replace the example ID and rectangles with values for your test window.
+
+```bash
+python3 "$SEER" live --window-id 12345 --duration 5 \
+  --transition 16,40,180,36 16,100,360,180 --max-diff-percent 2 --json
+```
+
+Live compares both regions to their initial pixels on each observed frame. It remembers a changed heading with a still-unchanged list, even if the list catches up. The rule requires both regions to finish changed. Verify actual content separately. Incomplete coverage cannot pass. The default trace stores timings and pixel counts. Saving selected images requires `--save-frames`.
+
+Requires macOS 14+, Screen Recording access and the Swift toolchain. See the [Live guide](docs/live.md) and [validation results](docs/v0.10-validation.md).
 
 ## Demo
 
@@ -144,6 +158,7 @@ Paths below use a Git checkout. For a Codex install, replace `skills/seer/script
 | Summarize saved verification evidence | `skills/seer/scripts/seer report <result.json-or-bundle> --out <summary.md> --json` |
 | Collect minimal environment diagnostics | `skills/seer/scripts/seer diagnostics --json` |
 | Wait for an exact window to become visually stable | `skills/seer/scripts/seer wait --stable --window-id <id> --timeout 10 --interval 0.25 --stable-for 1 --json` |
+| Watch for a transient change | `skills/seer/scripts/seer live --window-id <id> --duration 5 --fail-on-change --json` |
 | Record a short app flow | `bash skills/seer/scripts/record_app_window.sh --duration 3` |
 | Summarize a recording | `bash skills/seer/scripts/summarize_video.sh <video.mov> --sheet --gif` |
 
@@ -179,6 +194,7 @@ See [Visual loop internals](docs/visual-loop.md) for the underlying image metric
 ```text
 .seer/
 ├── capture/      window screenshots
+├── live/         per-run observations and optional selected PNGs
 ├── record/       recordings, frames, contact sheets, and GIFs
 ├── mockup/       annotated screenshots and specs
 ├── excalidraw/   generated .excalidraw scenes
@@ -203,14 +219,13 @@ Use `report` for a Markdown summary and add `--export <archive.zip>` to explicit
 - Typing fails: grant Accessibility and Automation → System Events permissions.
 - Capture or diff reports missing Pillow: install it in the active `python3` environment used by Seer.
 
-## v0.9 release and validation
+## v0.10 release and validation
 
-See the [v0.9.0 release notes](docs/releases/v0.9.0.md), [validation record](docs/v0.9-validation.md), and [compatibility matrix](docs/compatibility.md) for installation and test coverage. The [Codex installer and MCP checks](docs/v0.9-validation.md#codex-install-and-update-follow-up) and [Claude Code comparison task](docs/v0.9-validation.md#claude-code-host-follow-up) both verified baseline preservation. Prior [v0.8 MCP](docs/v0.8-validation.md), [v0.7 Accessibility/OCR](docs/v0.7-validation.md), [v0.6](docs/v0.6-validation.md), and [v0.5](docs/v0.5-validation.md) records retain their original scope.
+See the [v0.10.0 release notes](docs/releases/v0.10.0.md), [Live validation record](docs/v0.10-validation.md), and [compatibility matrix](docs/compatibility.md) for installation and test coverage. The v0.9 [Codex installer and MCP checks](docs/v0.9-validation.md#codex-install-and-update-follow-up) and [Claude Code comparison task](docs/v0.9-validation.md#claude-code-host-follow-up) both verified baseline preservation. Prior [v0.8 MCP](docs/v0.8-validation.md), [v0.7 Accessibility/OCR](docs/v0.7-validation.md), [v0.6](docs/v0.6-validation.md), and [v0.5](docs/v0.5-validation.md) records retain their original scope.
 
 ## Roadmap
 
-- v0.8: local MCP adapter and agent workflow evaluation (implemented; see validation above).
-- v0.9: isolated installation/update evaluation, compatibility contracts, summaries, evidence export, and diagnostics (implemented; see validation above).
+The [roadmap](docs/roadmap.md) starts with observing transient changes in Live. The next milestones turn a demonstrated problem into a repeatable check, compare fresh runs across builds and explore related user flows.
 
 ## Development
 
