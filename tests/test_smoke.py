@@ -608,8 +608,12 @@ class SmokeTests(unittest.TestCase):
                 "SEER_OUT_DIR": str(work / "out"),
             }
 
+            # Codex ZIP installs can leave every script without execute bits.
+            for script in ("record_simulator.sh", "record_app_window.sh", "summarize_video.sh"):
+                (work / script).write_bytes((SCRIPTS / script).read_bytes())
+                (work / script).chmod(0o644)
             result = self.run_shell(
-                "record_app_window.sh", "--duration", "0", "--summary", cwd=work, env=env
+                str(work / "record_simulator.sh"), "--duration", "0", "--summary", cwd=work, env=env
             )
 
             self.assertEqual(result.returncode, 7, result.stderr)

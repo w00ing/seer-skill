@@ -249,8 +249,8 @@ summary_error=""
 if [[ ${run_summary} -eq 1 ]]; then
   script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
   summary_script="${script_dir}/summarize_video.sh"
-  if [[ ! -x "${summary_script}" ]]; then
-    echo "error: summarize_video.sh not found or not executable: ${summary_script}" >&2
+  if [[ ! -r "${summary_script}" ]]; then
+    echo "error: summarize_video.sh not found or not readable: ${summary_script}" >&2
     exit 1
   fi
 
@@ -273,12 +273,12 @@ if [[ ${run_summary} -eq 1 ]]; then
 
   if [[ ${print_json} -eq 1 ]]; then
     set +e
-    summary_json=$("${summary_script}" "${summary_args[@]}" --json)
+    summary_json=$(bash "${summary_script}" "${summary_args[@]}" --json)
     summary_status=$?
     set -e
   else
     set +e
-    summary_output=$("${summary_script}" "${summary_args[@]}")
+    summary_output=$(bash "${summary_script}" "${summary_args[@]}")
     summary_status=$?
     set -e
     if [[ ${summary_status} -eq 0 ]]; then
